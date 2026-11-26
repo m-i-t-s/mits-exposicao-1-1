@@ -12,20 +12,20 @@
     return part === 'capa' ? `expografia-capa-${mode}${suffix}.svg`
       : `expografia-ficha-${status === 'Indisponível' ? 'indisponivel' : 'disponivel'}-${mode}${suffix}.svg`;
   };
-  const WORK_COUNT = 12;
-  // Coordenadas medidas diretamente nos oito SVGs atualizados em 26/11.
+  const WORK_COUNT = 13;
+  // Coordenadas medidas diretamente nos oito SVGs DEFINITIVOS com 13 posições, 26/11.
   // Todas as variantes (claro/escuro e disponível/indisponível) coincidem.
-  // Numeração 1-12. Os centros de 10, 11 e 12 abrangem os dois algarismos.
+  // Numeração 1-13. Os centros de 10 a 13 abrangem os dois algarismos.
   const positions = {
     desktop: [
       [1279.56,918.09], [1282.57,813.08], [1221.07,738.22], [1221.15,654.34],
       [1220.44,602.74], [1220.60,550.42], [1220.11,390.72], [1221.10,182.69],
-      [1327.40,182.69], [1443.58,182.69], [1560.77,182.69], [1560.77,390.53]
+      [1327.40,182.69], [1443.58,182.69], [1560.77,182.69], [1560.77,390.53], [1385.41,390.71]
     ],
     mobile: [
       [218.95,389.27], [220.25,343.82], [193.64,311.42], [193.68,275.13],
       [193.37,252.79], [193.44,230.15], [193.22,161.03], [193.65,71.00],
-      [239.65,71.00], [289.94,71.00], [340.65,71.01], [340.65,160.96]
+      [239.65,71.00], [289.94,71.00], [340.65,71.01], [340.65,160.96], [264.76,161.03]
     ]
   };
   function mapPosition(index, mobile, status = 'Disponível') {
@@ -58,7 +58,7 @@
     }catch(error){state.online=false;state.lastError=error.message;console.warn('API não disponível:',error.message);return false;}
   }
   async function loadSvg(name,target){
-    const response=await fetch(`/assets/${name}?rev=20261126-mapa-12`,{cache:'no-store'});
+    const response=await fetch(`/assets/${name}?rev=20261126-mapa-13-final`,{cache:'no-store'});
     if(!response.ok)throw Error(`SVG não encontrado: ${name}`);
     const documentSvg=new DOMParser().parseFromString(await response.text(),'image/svg+xml');
     if(documentSvg.querySelector('parsererror'))throw Error(`SVG inválido: ${name}`);
@@ -342,7 +342,7 @@
     const [cx,cy]=mapPosition(num,mobile,status);
     const [baseX,baseY]=mapPosition(1,mobile,status);
     const b=highlight.getBBox(),originX=b.x+b.width/2,originY=b.y+b.height/2;
-    // Um contorno mais largo envolve os números com dois algarismos (10, 11 e 12).
+    // Um contorno mais largo envolve os números com dois algarismos (10 a 13).
     const scaleX=num>=10?1.48:1;
     highlight.setAttribute('transform',`translate(${cx-baseX} ${cy-baseY}) translate(${originX} ${originY}) scale(${scaleX} 1) translate(${-originX} ${-originY})`);
   }
@@ -432,7 +432,7 @@
     }
   }
   function go(num){const id=((Number(num)-1+WORK_COUNT)%WORK_COUNT)+1;if(location.hash===`#obra-${id}`){state.active=id;renderWork();}else location.hash=`obra-${id}`;}
-  function route(){const m=location.hash.match(/^#obra-(1[0-2]|[1-9])$/);$('#home').hidden=!!m;$('#gallery').hidden=!m;if(m){state.active=Number(m[1]);renderWork();}else document.title='1:1 — MITS Galeria';window.scrollTo(0,0);}
+  function route(){const m=location.hash.match(/^#obra-(1[0-3]|[1-9])$/);$('#home').hidden=!!m;$('#gallery').hidden=!m;if(m){state.active=Number(m[1]);renderWork();}else document.title='1:1 — MITS Galeria';window.scrollTo(0,0);}
   function applyTheme(mode){
     state.theme=mode==='dark'?'dark':'light';
     document.documentElement.classList.toggle('dark',state.theme==='dark');
