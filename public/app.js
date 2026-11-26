@@ -95,10 +95,9 @@
     target.removeAttribute('lengthAdjust');
     target.style.removeProperty('font-size');
 
-    // Os quatro campos principais sempre respeitam o tamanho definido no SVG.
-    // Só técnica e dimensões podem reduzir a fonte para caber na coluna.
-    const autoFit=['tecnica obra','dimensoes obra'].includes(normalize(placeholder));
-    if(autoFit)fitText(target,limit,minSize);
+    // Todos os campos da ficha mantêm o tamanho definido no SVG.
+    // A diagramação abaixo quebra também técnica e dimensões em linhas,
+    // sem reduzir a fonte ou ultrapassar a área da fotografia.
   }
   // Reorganiza SOMENTE os textos editáveis do SVG, sem alterar seus tamanhos.
   // Os espaçamentos originais vêm das coordenadas exportadas do Illustrator.
@@ -161,13 +160,23 @@
       return Math.max(0,lines.length-1)*lineHeight;
     }
     // Mesmo corpo de fonte definido pela designer, inclusive no mobile.
-    const artistSize=parseFloat(getComputedStyle(artist).fontSize)||(mobile?17:45);
-    const titleSize=parseFloat(getComputedStyle(title).fontSize)||(mobile?15:40);
-    const artistExtra=wrapText(artist,artistSize*1.08);
-    const titleExtra=wrapText(title,titleSize*1.04);
+    const technique=fields['tecnica obra'];
+    const dimensions=fields['dimensoes obra'];
+    const fontSize=(text,fallback)=>text?(parseFloat(getComputedStyle(text).fontSize)||fallback):fallback;
+
+    // As distâncias originais continuam sendo as do Illustrator.
+    // Cada bloco ganha somente o espaço das linhas extras que ele criou.
+    const artistExtra=wrapText(artist,fontSize(artist,mobile?17:45)*1.08);
+    const titleExtra=wrapText(title,fontSize(title,mobile?15:40)*1.08);
+    const techniqueExtra=technique?wrapText(technique,fontSize(technique,mobile?9:21)*1.22):0;
+    const dimensionsExtra=dimensions?wrapText(dimensions,fontSize(dimensions,mobile?9:21)*1.22):0;
+
     moveText(title,artistExtra);
-    const totalExtra=artistExtra+titleExtra;
-    for(const field of ['ano obra','valor','tecnica obra','dimensoes obra'])moveText(fields[field],totalExtra);
+    const beforeTechnical=artistExtra+titleExtra;
+    for(const field of ['ano obra','valor','tecnica obra'])moveText(fields[field],beforeTechnical);
+    moveText(dimensions,beforeTechnical+techniqueExtra);
+    // O selo acompanha a última linha, mas não desloca os elementos da arte.
+    const totalExtra=beforeTechnical+techniqueExtra+dimensionsExtra;
 
     // O status também acompanha o restante do texto, preservando a
     // distância entre técnica, dimensões e o selo da obra.
@@ -179,8 +188,9 @@
       if(!['g','path','rect'].includes(child.localName))continue;
       let b;
       try{b=child.getBBox();}catch{continue;}
-      if(child.hasAttribute('data-status') ||
+      if(child.hasAttribute('data-flow-badge') || child.hasAttribute('data-status') ||
         (b.x>=badgeRegion.xMin&&b.x+b.width<=badgeRegion.xMax&&b.y>=badgeRegion.yMin&&b.y+b.height<=badgeRegion.yMax)){
+        child.dataset.flowBadge='true';
         child.dataset.flowOrigTransform??=child.getAttribute('transform')||'';
         child.setAttribute('transform',`translate(0 ${totalExtra}) ${child.dataset.flowOrigTransform}`.trim());
       }
@@ -200,7 +210,9 @@
     for(const child of [...svg.children]){
       if(!['g','path','rect','polyline','polygon'].includes(child.localName))continue;
       let b;try{b=child.getBBox();}catch{continue;}
-      if(b.x>=footerRegion.xMin&&b.x+b.width<=footerRegion.xMax&&b.y>=footerRegion.yMin&&b.y+b.height<=footerRegion.yMax){
+      if(child.hasAttribute('data-flow-footer') ||
+        (b.x>=footerRegion.xMin&&b.x+b.width<=footerRegion.xMax&&b.y>=footerRegion.yMin&&b.y+b.height<=footerRegion.yMax)){
+        child.dataset.flowFooter='true';
         child.dataset.footerOrigTransform??=child.getAttribute('transform')||'';
         child.setAttribute('transform',`translate(0 ${footerShift}) ${child.dataset.footerOrigTransform}`.trim());
       }
