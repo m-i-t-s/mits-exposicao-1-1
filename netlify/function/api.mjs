@@ -2,7 +2,7 @@
 import {getStore} from '@netlify/blobs';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 export const config={path:'/api/*'};
-const WORKS=10,MAX_IMAGE=5*1024*1024,SESSION_LIFETIME=8*60*60;
+const WORKS=12,MAX_IMAGE=5*1024*1024,SESSION_LIFETIME=8*60*60;
 const STATUSES=new Set(['Disponível','Reservada','Vendida','Indisponível']);
 const DEFAULTS={curator:'Curadoria de Lara Maia',artists:'Beatriz Lindenberg\nFyodor Pavlov-Andreevich\nAline Setton'};
 const CONTENT='mits-1-1-content',IMAGES='mits-1-1-images';
@@ -60,7 +60,7 @@ async function save(request){
   let imageUpdatedAt=null;
   if(!w.removeImage && w.imageUpdatedAt!=null){
    if(typeof w.imageUpdatedAt!=='string'|| !/^[a-z0-9-]{10,80}$/.test(w.imageUpdatedAt))return fail('Identificador de imagem inválido.');
-   const meta=await images().getMetadata(`artwork-${id}/${w.imageUpdatedAt}`,{consistency:'strong'});
+   const meta=await images().getMetadata(`artwork-${id}/${w.imageUpdatedAt}`);
    if(!meta)return fail('Imagem não encontrada. Reenvie a fotografia.');
    imageUpdatedAt=w.imageUpdatedAt;
   }
