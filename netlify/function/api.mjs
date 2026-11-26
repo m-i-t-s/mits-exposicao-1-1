@@ -2,7 +2,7 @@
 import {getStore} from '@netlify/blobs';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 export const config={path:'/api/*'};
-const WORKS=12,MAX_IMAGE=5*1024*1024,SESSION_LIFETIME=8*60*60;
+const WORKS=13,MAX_IMAGE=5*1024*1024,SESSION_LIFETIME=8*60*60;
 const STATUSES=new Set(['Disponível','Reservada','Vendida','Indisponível']);
 const DEFAULTS={curator:'Curadoria de Lara Maia',artists:'Beatriz Lindenberg\nFyodor Pavlov-Andreevich\nAline Setton'};
 const CONTENT='mits-1-1-content',IMAGES='mits-1-1-images';
