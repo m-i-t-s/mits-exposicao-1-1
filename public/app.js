@@ -12,13 +12,28 @@
     return part === 'capa' ? `expografia-capa-${mode}${suffix}.svg`
       : `expografia-ficha-${status === 'Indisponível' ? 'indisponivel' : 'disponivel'}-${mode}${suffix}.svg`;
   };
+  const WORK_COUNT = 12;
+  // Coordenadas medidas diretamente nos oito SVGs atualizados em 26/11.
+  // Todas as variantes (claro/escuro e disponível/indisponível) coincidem.
+  // Numeração 1-12. Os centros de 10, 11 e 12 abrangem os dois algarismos.
   const positions = {
-    desktop: [[1271.33,883],[1223,700],[1324,549],[1223,395],[1223,188],[1304,134],[1393,188],[1499,134],[1569,188],[1560,390]],
-    mobile: [[214.05,375.4],[194.7,296.4],[238.6,230.8],[194.8,163.8],[194.8,74],[229.9,50.6],[268.7,73.8],[314.1,50.6],[344.8,73.8],[341.3,161.6]]
+    desktop: [
+      [1279.56,918.09], [1282.57,813.08], [1221.07,738.22], [1221.15,654.34],
+      [1220.44,602.74], [1220.60,550.42], [1220.11,390.72], [1221.10,182.69],
+      [1327.40,182.69], [1443.58,182.69], [1560.77,182.69], [1560.77,390.53]
+    ],
+    mobile: [
+      [218.95,389.27], [220.25,343.82], [193.64,311.42], [193.68,275.13],
+      [193.37,252.79], [193.44,230.15], [193.22,161.03], [193.65,71.00],
+      [239.65,71.00], [289.94,71.00], [340.65,71.01], [340.65,160.96]
+    ]
   };
+  function mapPosition(index, mobile, status = 'Disponível') {
+    return positions[mobile ? 'mobile' : 'desktop'][index-1] || null;
+  }
   const defaultSettings = {curator:'Curadoria de Lara Maia', artists:'Beatriz Lindenberg\nFyodor Pavlov-Andreevich\nAline Setton'};
   const defaultWork = i => ({id:i,artist:'Nome artista',title:'Nome obra',year:'Ano obra',price:'',technique:'Técnica obra',dimensions:'Dimensões obra',status:'Disponível',imageUpdatedAt:null});
-  const state = {data:{settings:{...defaultSettings},artworks:Array.from({length:10},(_,i)=>defaultWork(i+1))},
+  const state = {data:{settings:{...defaultSettings},artworks:Array.from({length:WORK_COUNT},(_,i)=>defaultWork(i+1))},
     active:1,theme:'light',online:false,lastError:null,dialog:null};
   const allowedStatus = new Set(['Disponível','Reservada','Vendida','Indisponível']);
   const work = () => state.data.artworks.find(w => w.id === state.active) || defaultWork(state.active);
@@ -36,14 +51,14 @@
   async function refreshData(){
     try{
       const data=await api('data');
-      if(!Array.isArray(data.artworks)||data.artworks.length!==10)throw Error('Catálogo incompleto.');
+      if(!Array.isArray(data.artworks)||data.artworks.length!==WORK_COUNT)throw Error('Catálogo incompleto.');
       state.data={settings:{...defaultSettings,...data.settings},artworks:data.artworks.map((x,i)=>({...defaultWork(i+1),...x,id:i+1}))};
       state.online=true;state.lastError=null;
       renderCapaContent();renderWork();return true;
     }catch(error){state.online=false;state.lastError=error.message;console.warn('API não disponível:',error.message);return false;}
   }
   async function loadSvg(name,target){
-    const response=await fetch(`/assets/${name}?rev=20261114-sem-fundo-v2`,{cache:'no-store'});
+    const response=await fetch(`/assets/${name}?rev=20261126-mapa-12`,{cache:'no-store'});
     if(!response.ok)throw Error(`SVG não encontrado: ${name}`);
     const documentSvg=new DOMParser().parseFromString(await response.text(),'image/svg+xml');
     if(documentSvg.querySelector('parsererror'))throw Error(`SVG inválido: ${name}`);
@@ -70,30 +85,170 @@
     document.fonts?.ready?.then(()=>requestAnimationFrame(update));
   }
   function changeText(svg,placeholder,value,limit,minSize){
-  const target = [...svg.querySelectorAll('text')].find(
-    t => normalize(t.textContent) === normalize(placeholder)
-  );
+    const target=[...svg.querySelectorAll('text')].find(t=>normalize(t.textContent)===normalize(placeholder));
+    if(!target)return;
 
-  if (!target) return;
+    target.textContent=String(value??'').trim()||placeholder;
+    target.dataset.field=normalize(placeholder);
+    target.dataset.baseTransform ||= target.getAttribute('transform')||'';
+    target.removeAttribute('textLength');
+    target.removeAttribute('lengthAdjust');
+    target.style.removeProperty('font-size');
 
-  target.textContent = String(value ?? '').trim() || placeholder;
-
-  target.removeAttribute('textLength');
-  target.removeAttribute('lengthAdjust');
-  target.style.removeProperty('font-size');
-
-  // Mantém os tamanhos originais definidos no SVG.
-  // Apenas técnica e dimensões podem ter autoajuste.
-  const autoFit = [
-    'tecnica obra',
-    'dimensoes obra'
-  ].includes(normalize(placeholder));
-
-  if (autoFit) {
-    fitText(target, limit, minSize);
+    // Os quatro campos principais sempre respeitam o tamanho definido no SVG.
+    // Só técnica e dimensões podem reduzir a fonte para caber na coluna.
+    const autoFit=['tecnica obra','dimensoes obra'].includes(normalize(placeholder));
+    if(autoFit)fitText(target,limit,minSize);
   }
-}
+  // Reorganiza SOMENTE os textos editáveis do SVG, sem alterar seus tamanhos.
+  // Os espaçamentos originais vêm das coordenadas exportadas do Illustrator.
+  function layoutWorkText(svg,mobile){
+    if(!svg.isConnected||$('#gallery').hidden)return;
+    const fields={};
+    for(const text of svg.querySelectorAll('text[data-field]'))fields[text.dataset.field]=text;
+    const artist=fields['nome artista'],title=fields['nome obra'];
+    if(!artist||!title)return;
+    const maxWidth=mobile?126:340;
 
+    function baseTranslate(text){
+      const transform=text.dataset.baseTransform||text.getAttribute('transform')||'';
+      const match=transform.match(/translate\(\s*([-+\d.]+)[,\s]+([-+\d.]+)/);
+      return match?{x:Number(match[1]),y:Number(match[2])}:null;
+    }
+    function moveText(text,dy){
+      if(!text)return;
+      const origin=baseTranslate(text);
+      if(!origin)return;
+      text.setAttribute('transform',`translate(${origin.x} ${+(origin.y+dy).toFixed(3)})`);
+    }
+    function wrapText(text,lineHeight){
+      const content=text.dataset.flowValue||text.textContent.trim();
+      text.dataset.flowValue=content;
+      text.setAttribute('transform',text.dataset.baseTransform);
+      text.replaceChildren();
+      const sample=svgEl('tspan',{x:0,y:0});
+      text.appendChild(sample);
+      const widthOf=str=>{sample.textContent=str;return sample.getComputedTextLength();};
+      const lines=[];
+      let line='';
+      // Permite quebrar também uma palavra excepcionalmente longa.
+      function pushWord(word){
+        const candidate=line?`${line} ${word}`:word;
+        if(widthOf(candidate)<=maxWidth){line=candidate;return;}
+        if(line){lines.push(line);line='';}
+        if(widthOf(word)<=maxWidth){line=word;return;}
+        // Para nomes compostos, respeita a separação natural pelo hífen.
+        if(word.includes('-')){
+          const parts=word.match(/[^-]+-?|-/g)||[];
+          if(parts.length>1){for(const part of parts)pushWord(part);return;}
+        }
+        for(const letter of Array.from(word)){
+          if(line&&widthOf(line+letter)>maxWidth){lines.push(line);line='';}
+          line+=letter;
+        }
+      }
+      for(const [i,paragraph] of content.split('\n').entries()){
+        if(i>0){lines.push(line);line='';}
+        for(const word of paragraph.split(/\s+/).filter(Boolean))pushWord(word);
+      }
+      lines.push(line);
+      text.replaceChildren();
+      lines.forEach((value,i)=>{
+        const span=svgEl('tspan',{x:0,dy:i?lineHeight:0});
+        span.textContent=value;
+        text.append(span);
+      });
+      return Math.max(0,lines.length-1)*lineHeight;
+    }
+    // Mesmo corpo de fonte definido pela designer, inclusive no mobile.
+    const artistSize=parseFloat(getComputedStyle(artist).fontSize)||(mobile?17:45);
+    const titleSize=parseFloat(getComputedStyle(title).fontSize)||(mobile?15:40);
+    const artistExtra=wrapText(artist,artistSize*1.08);
+    const titleExtra=wrapText(title,titleSize*1.04);
+    moveText(title,artistExtra);
+    const totalExtra=artistExtra+titleExtra;
+    for(const field of ['ano obra','valor','tecnica obra','dimensoes obra'])moveText(fields[field],totalExtra);
+
+    // O status também acompanha o restante do texto, preservando a
+    // distância entre técnica, dimensões e o selo da obra.
+    const badgeRegion=mobile
+      ?{xMin:24,xMax:160,yMin:694,yMax:728}
+      :{xMin:85,xMax:340,yMin:663,yMax:726};
+    for(const child of [...svg.children]){
+      if(['defs','style','text'].includes(child.localName)||child.hasAttribute('data-big-number'))continue;
+      if(!['g','path','rect'].includes(child.localName))continue;
+      let b;
+      try{b=child.getBBox();}catch{continue;}
+      if(child.hasAttribute('data-status') ||
+        (b.x>=badgeRegion.xMin&&b.x+b.width<=badgeRegion.xMax&&b.y>=badgeRegion.yMin&&b.y+b.height<=badgeRegion.yMax)){
+        child.dataset.flowOrigTransform??=child.getAttribute('transform')||'';
+        child.setAttribute('transform',`translate(0 ${totalExtra}) ${child.dataset.flowOrigTransform}`.trim());
+      }
+    }
+
+    // Se o bloco de texto ficar longo demais para a tela mobile,
+    // o rodapé de contato desce sem invadir o status e o SVG ganha altura
+    // para a rolagem vertical (sem reduzir nem distorcer nenhum elemento).
+    const originalHeight=mobile?844:1080;
+    const badgeBottom=mobile?724:716;
+    const footerY=mobile?777.3:917;
+    const margin=mobile?13:25;
+    const footerShift=Math.max(0,Math.ceil(badgeBottom+totalExtra+margin-footerY));
+    const footerRegion=mobile
+      ?{xMin:20,xMax:370,yMin:772,yMax:820}
+      :{xMin:80,xMax:970,yMin:907,yMax:1010};
+    for(const child of [...svg.children]){
+      if(!['g','path','rect','polyline','polygon'].includes(child.localName))continue;
+      let b;try{b=child.getBBox();}catch{continue;}
+      if(b.x>=footerRegion.xMin&&b.x+b.width<=footerRegion.xMax&&b.y>=footerRegion.yMin&&b.y+b.height<=footerRegion.yMax){
+        child.dataset.footerOrigTransform??=child.getAttribute('transform')||'';
+        child.setAttribute('transform',`translate(0 ${footerShift}) ${child.dataset.footerOrigTransform}`.trim());
+      }
+    }
+    const height=originalHeight+footerShift;
+    const artboard=svg.closest('.artboard');
+    if(artboard)artboard.style.aspectRatio=`${mobile?390:1920} / ${height}`;
+    svg.setAttribute('viewBox',`0 0 ${mobile?390:1920} ${height}`);
+    // As áreas transparentes de clique acompanham o desenho do rodapé.
+    if(mobile){
+      for(const btn of document.querySelectorAll('#map-hotspots .map-hit.mobile')){
+        const index=Number(btn.dataset.id)-1;
+        btn.style.left=`${mapPosition(index+1,true,work().status)[0]/390*100}%`;
+        btn.style.top=`${mapPosition(index+1,true,work().status)[1]/height*100}%`;
+        btn.style.height=`${30/height*100}%`;
+      }
+      for(const [selector,start,boxHeight,isFooter] of [
+        ['#previous',.917*844,.049*844,true],
+        ['#contact',.917*844,.049*844,true],
+        ['#next',.917*844,.049*844,true],
+        ['#back-home',.025*844,.062*844,false],
+        ['#gallery .theme-toggle',.101*844,.055*844,false]
+      ]){
+        const btn=document.querySelector(selector);
+        if(!btn)continue;
+        btn.style.top=`${(start+(isFooter?footerShift:0))/height*100}%`;
+        btn.style.height=`${boxHeight/height*100}%`;
+      }
+    }else{
+      for(const btn of document.querySelectorAll('#map-hotspots .map-hit.desktop')){
+        const index=Number(btn.dataset.id)-1;
+        btn.style.top=`${mapPosition(index+1,false,work().status)[1]/height*100}%`;
+        btn.style.height=`${70/height*100}%`;
+      }
+      for(const [selector,start,boxHeight,isFooter] of [
+        ['#previous',.849*1080,.075*1080,true],
+        ['#contact',.849*1080,.075*1080,true],
+        ['#next',.849*1080,.075*1080,true],
+        ['#back-home',.053*1080,.11*1080,false],
+        ['#gallery .theme-toggle',.888*1080,.08*1080,false]
+      ]){
+        const btn=document.querySelector(selector);
+        if(!btn)continue;
+        btn.style.top=`${(start+(isFooter?footerShift:0))/height*100}%`;
+        btn.style.height=`${boxHeight/height*100}%`;
+      }
+    }
+  }
   function addPhoto(svg,entry,mobile){
     // O retângulo de referência foi REMOVIDO dos SVGs finais pela designer.
     // Mantemos exatamente a posição e o tamanho anteriores como área
@@ -130,29 +285,26 @@
     group.append(box);svg.append(group);
     requestAnimationFrame(()=>{try{box.setAttribute('width',t.getComputedTextLength()+(mobile?8:18));}catch{}});
   }
-  function findMapNumberPaths(svg,num,coords,mobile){
-    const [cx,cy]=coords[num-1];
-    if(!mobile){
-      const group=[...svg.children].find(e=>e.localName==='g' && e.children.length===75);
-      // Original desktop Illustrator group, number 2...10 after 38 leading paths.
-      if(group && num>=2 && num<=10){
-        const source=group.children[37+num];
-        if(source && source.localName==='path')return [source];
-      }
-    }
-    return [...svg.querySelectorAll('path')].filter(p=>{
-      const b=p.getBBox();const px=b.x+b.width/2,py=b.y+b.height/2;
-      return b.width>2&&b.width<(mobile?21:55)&&b.height>(mobile?12:22)&&b.height<(mobile?22:60)
-        &&Math.abs(px-cx)<(mobile?20:50)&&Math.abs(py-cy)<(mobile?15:40);
+  function findMapNumberPaths(svg,num,mobile,status) {
+    // Contorna a dependência da ordem de <path> no Illustrator:
+    // encontra os algarismos pelas posições dos próprios vetores do SVG.
+    const [cx,cy]=mapPosition(num,mobile,status);
+    return [...svg.querySelectorAll('path')].filter(path=>{
+      if(path.hasAttribute('data-big-number'))return false;
+      const b=path.getBBox(), px=b.x+b.width/2, py=b.y+b.height/2;
+      const numberShape=b.width>2 && b.width<(mobile?15:35)
+        && b.height>(mobile?15:36) && b.height<(mobile?20:42);
+      return numberShape && Math.abs(px-cx)<(mobile?15:33)
+        && Math.abs(py-cy)<(mobile?11:25);
     });
   }
-  function addLargeNumber(svg,num,mobile){
+  function addLargeNumber(svg,num,mobile,status){
     if(num===1)return;
     const bg=state.theme==='dark'?'#000':'#ebebeb';
     const ink=state.theme==='dark'?'#ebebeb':'#000';
     const group=svgEl('g',{'data-big-number':'true'});
     group.append(svgEl('rect',mobile?{x:25,y:474,width:113,height:50,fill:bg}:{x:75,y:68,width:190,height:154,fill:bg}));
-    const sources=findMapNumberPaths(svg,num,positions[mobile?'mobile':'desktop'],mobile);
+    const sources=findMapNumberPaths(svg,num,mobile,status);
     if(sources.length){
       const x0=Math.min(...sources.map(s=>s.getBBox().x));
       const x1=Math.max(...sources.map(s=>s.getBBox().x+s.getBBox().width));
@@ -176,20 +328,23 @@
     }
     svg.append(group);
   }
-  function highlightNumber(svg,num,mobile){
-    if(num===1)return;
-    const candidates=[...svg.querySelectorAll('rect')].filter(e=>Math.abs(Number(e.getAttribute('x'))-(mobile?200.92:1237.33))<.09 && Math.abs(Number(e.getAttribute('y'))-(mobile?361.02:849))<.09);
-    let highlight=candidates[0];
-    if(!highlight){
-      highlight=[...svg.querySelectorAll('path')].find(p=>{const b=p.getBBox();return mobile
-        ?b.x>198&&b.x<201&&b.y>359&&b.y<361&&b.width>29&&b.width<34&&b.height>29&&b.height<34
-        :b.x>1233&&b.x<1236&&b.y>845&&b.y<849&&b.width>70&&b.width<75&&b.height>70&&b.height<75;});
-    }
+  function highlightNumber(svg,num,mobile,status){
+    if(num===1)return; // A posição 1 já tem seu destaque no SVG original.
+    // O contorno foi movido nos novos SVGs; agora é um path (73x73 desktop,
+    // 31,59x31,59 mobile), sem necessidade de criar um retângulo adicional.
+    const highlight=[...svg.querySelectorAll('path')].find(p=>{
+      const b=p.getBBox();
+      return mobile
+        ? Math.abs(b.x-204.45)<.3 && Math.abs(b.y-373)<.2 && Math.abs(b.width-31.59)<.3 && Math.abs(b.height-31.59)<.3
+        : Math.abs(b.x-1246.06)<.3 && Math.abs(b.y-880.5)<.3 && Math.abs(b.width-73)<.3 && Math.abs(b.height-73)<.3;
+    });
     if(!highlight)return;
-    const [cx,cy]=positions[mobile?'mobile':'desktop'][num-1];
-    const baseX=mobile?215.68:1271.33,baseY=mobile?375.78:883;
-    const scaleX=num===10?(mobile?1.5:1.30):1;
-    highlight.setAttribute('transform',`translate(${cx-baseX} ${cy-baseY}) translate(${baseX} ${baseY}) scale(${scaleX} 1) translate(${-baseX} ${-baseY})`);
+    const [cx,cy]=mapPosition(num,mobile,status);
+    const [baseX,baseY]=mapPosition(1,mobile,status);
+    const b=highlight.getBBox(),originX=b.x+b.width/2,originY=b.y+b.height/2;
+    // Um contorno mais largo envolve os números com dois algarismos (10, 11 e 12).
+    const scaleX=num>=10?1.48:1;
+    highlight.setAttribute('transform',`translate(${cx-baseX} ${cy-baseY}) translate(${originX} ${originY}) scale(${scaleX} 1) translate(${-originX} ${-originY})`);
   }
   function updateSvgWork(svg,entry){
     const mobile=isMobile(), limit=mobile?126:340;
@@ -200,9 +355,11 @@
     changeText(svg,'Tecnica obra',entry.technique,limit,mobile?7.5:16);
     changeText(svg,'Dimensoes obra',entry.dimensions,limit,mobile?7.5:16);
     addStatus(svg,entry,mobile);
-    addLargeNumber(svg,entry.id,mobile);
-    highlightNumber(svg,entry.id,mobile);
+    addLargeNumber(svg,entry.id,mobile,entry.status);
+    highlightNumber(svg,entry.id,mobile,entry.status);
     addPhoto(svg,entry,mobile);
+    requestAnimationFrame(()=>layoutWorkText(svg,mobile));
+    document.fonts?.ready?.then(()=>requestAnimationFrame(()=>layoutWorkText(svg,mobile)));
   }
   async function renderWork(){
     if($('#gallery').hidden)return;
@@ -260,13 +417,13 @@
   }
   function createHotspots(){
     const host=$('#map-hotspots');
-    for(let i=1;i<=10;i++){
+    for(let i=1;i<=WORK_COUNT;i++){
       for(const device of ['desktop','mobile']){
         const mobile=device==='mobile',dims=mobile?[390,844]:[1920,1080];
-        const [x,y]=positions[device][i-1];
+        const [x,y]=mapPosition(i,mobile);
         const btn=document.createElement('button');btn.className=`map-hit ${device}`;btn.type='button';btn.dataset.id=String(i);
         btn.style.left=`${x/dims[0]*100}%`;btn.style.top=`${y/dims[1]*100}%`;
-        btn.style.width=`${(mobile?(i===10?37:29):(i===10?95:70))/dims[0]*100}%`;
+        btn.style.width=`${(mobile?(i>=10?37:29):(i>=10?95:70))/dims[0]*100}%`;
         btn.style.height=`${(mobile?30:70)/dims[1]*100}%`;
         btn.setAttribute('aria-label',`Ver obra na posição ${i}`);
         btn.addEventListener('click',()=>go(i));host.append(btn);
@@ -274,8 +431,8 @@
       const option=document.createElement('option');option.value=String(i);option.textContent=`Obra ${i}`;$('#position').append(option);
     }
   }
-  function go(num){const id=((Number(num)-1+10)%10)+1;if(location.hash===`#obra-${id}`){state.active=id;renderWork();}else location.hash=`obra-${id}`;}
-  function route(){const m=location.hash.match(/^#obra-(10|[1-9])$/);$('#home').hidden=!!m;$('#gallery').hidden=!m;if(m){state.active=Number(m[1]);renderWork();}else document.title='1:1 — MITS Galeria';window.scrollTo(0,0);}
+  function go(num){const id=((Number(num)-1+WORK_COUNT)%WORK_COUNT)+1;if(location.hash===`#obra-${id}`){state.active=id;renderWork();}else location.hash=`obra-${id}`;}
+  function route(){const m=location.hash.match(/^#obra-(1[0-2]|[1-9])$/);$('#home').hidden=!!m;$('#gallery').hidden=!m;if(m){state.active=Number(m[1]);renderWork();}else document.title='1:1 — MITS Galeria';window.scrollTo(0,0);}
   function applyTheme(mode){
     state.theme=mode==='dark'?'dark':'light';
     document.documentElement.classList.toggle('dark',state.theme==='dark');
